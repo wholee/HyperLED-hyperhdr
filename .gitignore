@@ -1,0 +1,6 @@
+out/
+dist/
+*.AppImage
+*.tar.zst
+*.swp
+.DS_Store

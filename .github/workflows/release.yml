@@ -1,0 +1,108 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Debian 12 (glibc 2.36) Headless HyperHDR
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          docker build -t hyperled-hyperhdr-builder .
+          docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}/dist:/export" hyperled-hyperhdr-builder
+          ls -lh dist/
+
+      - name: Verify bundled LUT, licenses, and GLIBC baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_dir="$(mktemp -d)"
+          trap 'rm -rf "${check_dir}"' EXIT
+          zstd -dc "dist/HyperHDR-headless-linux-${{ matrix.arch }}.tar.zst" | tar -C "${check_dir}" -xf -
+          lut_zst="${check_dir}/HyperHDR-headless/usr/bin/lut_lin_tables.3d.zst"
+          test -s "${lut_zst}"
+          lut_bytes="$(zstd -dc "${lut_zst}" | wc -c | tr -d '[:space:]')"
+          test "${lut_bytes}" = "150994944"
+          test -s "${check_dir}/HyperHDR-headless/usr/share/licenses/system/PACKAGES.txt"
+          if objdump -T "${check_dir}/HyperHDR-headless/usr/bin/hyperhdr" | grep -Eo 'GLIBC_[0-9]+\.[0-9]+' | sort -uV | awk -F'[._]' '($2 > 2) || ($2 == 2 && $3 > 36) { exit 1 }'; then
+            echo "OK: hyperhdr requires GLIBC <= 2.36"
+          else
+            echo "::error::hyperhdr links a GLIBC symbol newer than 2.36"
+            exit 1
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyperhdr-${{ matrix.arch }}
+          path: |
+            dist/HyperHDR-headless-linux-${{ matrix.arch }}.AppImage
+            dist/HyperHDR-headless-linux-${{ matrix.arch }}.tar.zst
+            dist/LICENSE-HyperHDR
+            dist/3RD_PARTY_LICENSES-HyperHDR
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts
+          chmod +x HyperHDR-headless-linux-*.AppImage
+          sha256sum HyperHDR-headless-linux-* LICENSE-HyperHDR 3RD_PARTY_LICENSES-HyperHDR > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload missing release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          existing="$(gh release view "${GITHUB_REF_NAME}" --json assets -q '.assets[].name' 2>/dev/null || true)"
+          to_upload=()
+          for f in artifacts/HyperHDR-headless-linux-* artifacts/LICENSE-HyperHDR artifacts/3RD_PARTY_LICENSES-HyperHDR; do
+            base="$(basename "$f")"
+            if ! grep -qxF "${base}" <<< "${existing}"; then
+              to_upload+=("$f")
+            fi
+          done
+          if [[ "${#to_upload[@]}" -gt 0 ]]; then
+            if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+              gh release upload "${GITHUB_REF_NAME}" "${to_upload[@]}"
+            else
+              gh release create "${GITHUB_REF_NAME}" --generate-notes "${to_upload[@]}" artifacts/SHA256SUMS
+            fi
+          fi
