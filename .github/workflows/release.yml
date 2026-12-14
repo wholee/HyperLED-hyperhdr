@@ -95,11 +95,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
           repo="${GITHUB_REPOSITORY}"
-          tag="${{ inputs.release_tag || github.ref_name }}"
+          tag="${RELEASE_TAG}"
           if gh release view "${tag}" --repo "${repo}" >/dev/null 2>&1; then
             existing="$(gh release view "${tag}" --repo "${repo}" --json assets -q '.assets[].name')"
             to_upload=()
