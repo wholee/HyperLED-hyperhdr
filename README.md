@@ -15,7 +15,7 @@ Reproducible, **stripped-down 100% headless LED processing engine** derived from
   - Skips instantiating `WebServer` (`:8090` HTTP / `:8092` HTTPS) and `SSDPHandler` (`:1900`), while keeping `BonjourBrowserWrapper` active for mDNS LED device discovery (WLED, Hue, Nanoleaf).
 - **Loopback-Only JSON-RPC & Ephemeral `HYPERLED_RPC_SECRET`:**
   - `JsonServer` (`:19444`) binds strictly to `127.0.0.1` (`QHostAddress::LocalHost`) unless `HYPERLED_ALLOW_REMOTE_RPC=1` is explicitly set.
-  - When `HYPERLED_RPC_SECRET` (37+ characters, e.g. a 256-bit hex secret) is passed in the environment by HyperLED, unauthenticated connections receive zero access and `authorize/login` grants full `_authorized` + `_adminAuthorized` over loopback on a constant-time match—eliminating user passwords, SQLite `auth` table SHA-512 bootstrapping, and brute-force lockout counters.
+  - When `HYPERLED_RPC_SECRET` (37+ characters, e.g. a 256-bit hex secret) is passed in the environment by HyperLED, unauthenticated connections receive zero access and `authorize/login` grants full `_authorized` + `_adminAuthorized` over loopback on a constant-time match, eliminating user passwords, SQLite `auth` table SHA-512 bootstrapping, and brute-force lockout counters.
 - **Private `0700` FlatBuffers UNIX Socket:**
   - Disables TCP `:19400` by default (`HYPERLED_ENABLE_FLATBUF_TCP=1` re-enables it when needed) and binds the local FlatBuffers UNIX socket to `HYPERLED_FLATBUF_UNIX_SOCKET` (default `/tmp/hyperhdr-domain`) with `QLocalServer::UserAccessOption` (`0700` user-only permissions).
 - **Pre-Generated 3D HDR LUT & Live HDR Toggling:**
@@ -25,9 +25,9 @@ Reproducible, **stripped-down 100% headless LED processing engine** derived from
 
 ## Patches (`patches/`)
 
-1. **`0000-lut-export-and-fallback.patch`** — Adds `--export-lut` for build-time 3D LUT generation and keeps runtime `FlatBuffersServer::requestLUT()` working in grabber-less builds.
-2. **`0001-headless-loopback-rpc.patch`** — Skips `WebServer`/`:8090` and `SSDPHandler`, binds `JsonServer` to `127.0.0.1`, adds `HYPERLED_RPC_SECRET` constant-time loopback admin auth, disables TCP `:19400` by default, and adds `HYPERLED_FLATBUF_UNIX_SOCKET` with `0700` socket permissions.
-3. **`0002-flatbuffers-live-hdr-toggle.patch`** — Allows `videomodehdr` / `COMP_HDR` RPC calls to load and toggle 3D LUT HDR tone-mapping live even when booted in SDR mode.
+1. **`0000-lut-export-and-fallback.patch`** - Adds `--export-lut` for build-time 3D LUT generation and keeps runtime `FlatBuffersServer::requestLUT()` working in grabber-less builds.
+2. **`0001-headless-loopback-rpc.patch`** - Skips `WebServer`/`:8090` and `SSDPHandler`, binds `JsonServer` to `127.0.0.1`, adds `HYPERLED_RPC_SECRET` constant-time loopback admin auth, disables TCP `:19400` by default, and adds `HYPERLED_FLATBUF_UNIX_SOCKET` with `0700` socket permissions.
+3. **`0002-flatbuffers-live-hdr-toggle.patch`** - Allows `videomodehdr` / `COMP_HDR` RPC calls to load and toggle 3D LUT HDR tone-mapping live even when booted in SDR mode.
 
 ## Building Locally
 
